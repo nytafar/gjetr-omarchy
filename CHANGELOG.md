@@ -8,6 +8,15 @@ All notable changes to gjetr. The format follows
 
 ### Added
 
+- A Display can name its monitor instead of its port, as Hyprland's monitor
+  rules do: `name = "desc:JRP JRP7006H 0"`. It follows the monitor to whatever
+  port it is plugged into, shows nothing while another monitor holds that port
+  (which stays an ordinary workspace), and returns on its own when the monitor
+  is plugged back in. Matching is Hyprland's: a prefix of `hyprctl monitors`'
+  description, or of `make model serial`, commas removed. Rotation, touch
+  bindings and `toggleDock` use the port it is on; its Overrides stay with its
+  `name`. An output holds one Display, the first in `gjetr.toml`; `state` →
+  `displays[].output` and `displays[].heldBy` say where each one is.
 - Pinned Usage: `pin = "end"` on a Usage `[[module]]` puts it after the other
   Modules, flush against the end of its Layout. Stacked, it is exactly as tall
   as its content (at most half the height, scrolling beyond) and follows it as

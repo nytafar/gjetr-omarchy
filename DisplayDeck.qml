@@ -19,7 +19,7 @@ Item {
   id: root
 
   property var service: null
-  // "<kind>:<output>", as the service lists Displays. Changing a Display's kind
+  // "<kind>:<name>", as the service lists Displays. Changing a Display's kind
   // makes a new Deck, so a live surface never changes layer or anchors.
   property string entry: ""
 
@@ -79,9 +79,16 @@ Item {
     : display.background === "transparent" || display.background === "wallpaper" ? "transparent"
     : display.background === "black" ? "black" : display.background
 
-  // Empty while the output is unplugged, which tears the surface down.
-  readonly property var displayScreens: LayoutPolicy.displayScreens(Quickshell.screens, name)
+  // The port this Display is on now: its name, or the monitor a desc: name
+  // describes (LayoutPolicy.displayOutputs). "" while it is on none.
+  readonly property string output: service ? LayoutPolicy.outputFor(service.displayOutputs, name) : ""
+  // The Display holding the output this one wants, or "".
+  readonly property string heldBy: service ? LayoutPolicy.conflictFor(service.displayOutputs, name) : ""
+  // Empty while the output is unplugged or held by another monitor or
+  // Display, which tears the surface down.
+  readonly property var displayScreens: LayoutPolicy.displayScreens(Quickshell.screens, output)
   readonly property bool present: displayScreens.length > 0
+  readonly property string placedOn: present ? output : ""
 
   readonly property string summary: (isDock
       ? "dock " + name + " " + edge + " " + dockSize + (shown ? "" : " hidden")
@@ -134,7 +141,7 @@ Item {
   function registerSurface(surface) {
     if (!surface) return
     activeSurface = surface
-    log("surface registered on " + name + (isDock ? " (dock " + edge + ")" : ""))
+    log("surface registered on " + (output !== name ? name + " (" + output + ")" : name) + (isDock ? " (dock " + edge + ")" : ""))
   }
 
   function unregisterSurface(surface) {
@@ -151,7 +158,7 @@ Item {
     var started = LatestPolicy.start(rotationGuard)
     rotationGuard = started.guard
     var token = started.token
-    var output = name
+    var output = root.output
     var orientation = activeOrientation
     var layoutName = activeLayoutName
     service.runCommand(CommandPolicy.MONITORS, function(text, code) {
@@ -204,6 +211,8 @@ Item {
     var surface = activeSurface
     var out = {
       name: name,
+      output: output,
+      heldBy: heldBy,
       kind: display.kind,
       present: present,
       shown: shown,
@@ -249,10 +258,9 @@ Item {
     orientationTimer.restart()
   }
   onActiveOrientationChanged: orientationTimer.restart()
-  onDisplayScreensChanged: {
-    log("display " + name + (present ? " present" : " absent"))
-    if (present) orientationTimer.restart()
-  }
+  // A replug gives the output a new screen, so rotation is applied again.
+  onDisplayScreensChanged: if (present) orientationTimer.restart()
+  onPlacedOnChanged: log("display " + name + (placedOn === "" ? " absent" : placedOn === name ? " present" : " present on " + placedOn))
 
   Connections {
     target: root.service

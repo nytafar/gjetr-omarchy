@@ -541,6 +541,32 @@ test("a second display on the same output is skipped", () => {
   assert.match(read.errors.join("\n"), /display\[1\]\.name: "DP-1" is already a Display; display skipped/)
 })
 
+test("a Display can name its output by EDID description, as Hyprland's desc: does", () => {
+  const read = Config.readMain('[[display]]\nname = "desc:  JRP JRP7006H 0 "\nrotatable = true\n\n[[display]]\nkind = "dock"\nname = "DP-1"\n', HOME)
+  assert.deepEqual(Array.from(read.errors), [])
+  assert.deepEqual(read.config.displays.map((d) => d.name), ["desc:JRP JRP7006H 0", "DP-1"])
+  assert.equal(Config.displayNamed(read.config, "desc:JRP JRP7006H 0").rotatable, true)
+  assert.equal(Config.isDisplayName("desc:JRP JRP7006H 0"), true)
+  assert.equal(Config.isDisplayName("HDMI-A-2"), true)
+  assert.equal(Config.isDisplayName("desc:"), false)
+  assert.equal(Config.isDisplayName("HDMI A 2"), false)
+})
+
+test("a desc: name that is empty, has a comma or a control character, or is too long skips the display", () => {
+  for (const bad of ['"desc:"', '"desc:   "', '"desc:Acme, Inc. X1"', '"desc:JRP\\nX"', `"desc:${"x".repeat(129)}"`, '"DESC:JRP"']) {
+    const read = Config.readMain(`[[display]]\nname = ${bad}\n\n[[display]]\nname = "DP-1"\n`, HOME)
+    assert.deepEqual(read.config.displays.map((d) => d.name), ["DP-1"], bad)
+    assert.match(read.errors.join("\n"), /display\[0\]\.name: expected an output name such as HDMI-A-2 or desc:<description>/, bad)
+  }
+  assert.equal(Config.isDisplayName(`desc:${"x".repeat(128)}`), true)
+})
+
+test("two desc: Displays that differ only in spacing are one Display", () => {
+  const read = Config.readMain('[[display]]\nname = "desc:JRP JRP7006H 0"\n\n[[display]]\nname = "desc: JRP JRP7006H 0"\n', HOME)
+  assert.equal(read.config.displays.length, 1)
+  assert.match(read.errors.join("\n"), /display\[1\]\.name: "desc:JRP JRP7006H 0" is already a Display; display skipped/)
+})
+
 test("displayNamed finds a Display by output", () => {
   const read = Config.readMain('[[display]]\nname = "HDMI-A-2"\n\n[[display]]\nkind = "dock"\nname = "DP-1"\nedge = "left"\n', HOME)
   assert.equal(Config.displayNamed(read.config, "DP-1").kind, "dock")

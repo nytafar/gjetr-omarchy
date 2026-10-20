@@ -135,7 +135,7 @@ your windows on the main monitor. An output holds one Display; a second
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | required | The output, as `hyprctl monitors` names it. Letters, digits, `.`, `_`, `-`. A Display without a valid name is skipped; with none left, gjetr uses the [detected](#without-a-config) Displays |
+| `name` | string | required | The output, as `hyprctl monitors` names it (letters, digits, `.`, `_`, `-`), or `desc:` and the monitor's description (see [By description](#by-description)). A Display without a valid name is skipped; with none left, gjetr uses the [detected](#without-a-config) Displays |
 | `kind` | string | `"surface"` | `"surface"`: the whole output. `"dock"`: a strip along one edge, beside windows (see [Docks](#docks)). Any other value skips the Display |
 | `deck` | list of Layout names | `["agents"]` | The Deck: Layouts to tab through, in order. Each is `layouts/<name>.toml`. Names use letters, digits, `-` and `_`, at most 32 characters. Duplicates are dropped |
 | `rotatable` | boolean | `false` | Surface only. May gjetr rotate the output to fit the active Layout's orientation |
@@ -154,6 +154,43 @@ background = "#c0000000"
 
 A surface sits on the Bottom layer, so ordinary windows cover it and the
 Omarchy bar stays on top. Content steps out of the bar's strip on its own.
+
+#### By description
+
+`name = "desc:<description>"` names a monitor rather than a port, as
+Hyprland's monitor rules do. The Display follows that monitor to whatever port
+it is plugged into, and shows nothing while it is unplugged, so when another
+monitor takes its port that output stays an ordinary workspace. Plug the
+monitor back in and its Deck returns, with its active Layout and Dock
+visibility (Overrides are kept under the `name`, not the port).
+
+```toml
+[[display]]
+name = "desc:JRP JRP7006H 0"
+deck = ["agents", "wide"]
+rotatable = true
+```
+
+The description is `hyprctl monitors`' `description` (`make model serial`):
+
+```sh
+hyprctl -j monitors | jq -r '.[] | "\(.name)\tdesc:\(.description)"'
+```
+
+Matching is Hyprland's: the text after `desc:` (spaces around it trimmed) is a
+prefix of the description, or of `make model serial`, with commas removed
+from both. `desc:JRP JRP7006H` would match any panel of that model; give the
+serial to name one. At most 128 characters, no commas or control characters.
+When two connected monitors match, the Display takes the first in `hyprctl
+monitors` that no earlier `[[display]]` holds. When two Displays want the same
+output (`"DP-1"` and a `desc:` that describes the monitor on DP-1), the first
+in `gjetr.toml` gets it; the other shows nothing, with a logged line and
+`state` → `displays[].heldBy` naming the one that holds it.
+
+gjetr reads the descriptions with `hyprctl -j monitors` at start and half a
+second after each hotplug, so a monitor plugged in appears once that read is
+in. `state` → `displays[].output` is the port a Display is on now (`""` when
+none).
 
 ### `[defaults]`
 
@@ -223,7 +260,7 @@ touchscreen.
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `kind` | string | | `"dock"` |
-| `name` | string | | The output, e.g. `"DP-1"` |
+| `name` | string | | The output, e.g. `"DP-1"`, or a [`desc:`](#by-description) name |
 | `edge` | string | `"left"` | `"left"`, `"right"`, `"top"` or `"bottom"`. Any other value skips the Dock, with a logged error |
 | `size` | whole number, 120 to 2000 | `360` | Logical pixels: the width of a left or right Dock, the height of a top or bottom one. Out of range clamps, with a logged error. A Dock never takes more than half of its output |
 | `visible` | boolean | `true` | Shown when gjetr starts. `toggleDock` keeps its choice as an Override |
@@ -752,8 +789,9 @@ output's turns the output at runtime:
 hyprctl eval 'hl.monitor({ output = "HDMI-A-2", mode = "preferred", position = "1920x0", scale = 1, transform = 1 })'
 ```
 
-Position and scale are read back from `hyprctl monitors` first. gjetr never
-edits `monitors.lua`. A `hyprctl reload` restores the configured orientation;
+Position and scale are read back from `hyprctl monitors` first. A
+[`desc:`](#by-description) Display rotates, and binds its `touch_devices` to,
+the port it is on now. gjetr never edits `monitors.lua`. A `hyprctl reload` restores the configured orientation;
 gjetr applies the Layout's orientation again half a second later.
 
 Hyprland does not rotate touch input with a runtime transform, so gjetr gives
@@ -832,7 +870,7 @@ omarchy-shell nytafar.gjetr <function> [argument]
 
 | Function | Does |
 |---|---|
-| `state` | JSON: `displays` (every Display: kind, edge, size, shown, surface with layer and exclusive zone, Deck, Modules), `detect` (what gjetr found for [Without a Config](#without-a-config)). The rest describes the primary Display, the first surface: Display, bar inset, herdr connection (with the server's `version` and `protocol`, the `supported` set, `protocolMismatch`, `pingError` and `unsupported`), Config source, summary, errors and where each Layout came from, the active Layout's `modules` (key, type, weight, pin, rectangle), `workspaces` (Focused workspace, expansion and rows of the first Workspace List), Deck, Overrides, Attention, Recap, every Card (with its `name`, `kind`, `kindLabel` and `kindMark`: the SVG file or the letter drawn). `sortMode`, `focusMode`, `recap` and `cards` describe the first Agent List |
+| `state` | JSON: `displays` (every Display: name, the `output` it is on now and the Display holding it as `heldBy`, kind, edge, size, present, shown, surface with layer and exclusive zone, Deck, Modules), `detect` (what gjetr found for [Without a Config](#without-a-config)). The rest describes the primary Display, the first surface: Display, bar inset, herdr connection (with the server's `version` and `protocol`, the `supported` set, `protocolMismatch`, `pingError` and `unsupported`), Config source, summary, errors and where each Layout came from, the active Layout's `modules` (key, type, weight, pin, rectangle), `workspaces` (Focused workspace, expansion and rows of the first Workspace List), Deck, Overrides, Attention, Recap, every Card (with its `name`, `kind`, `kindLabel` and `kindMark`: the SVG file or the letter drawn). `sortMode`, `focusMode`, `recap` and `cards` describe the first Agent List |
 | `reconnect` | Drop and reopen the herdr connection |
 | `focus <pane-id>` | Focus an Agent's pane, as a tap on a touch surface does, with the first Agent List's Focus behaviour |
 | `pointerFocus <pane-id>` | The same, as a mouse click on a Dock does: with Focus behaviour `window`, the pointer goes back where it was once the window is focused. `state` → `windowFocus.cursor` says `restored x,y` or why not |
@@ -842,7 +880,7 @@ omarchy-shell nytafar.gjetr <function> [argument]
 | `toggleFocus` | Flip Focus behaviour of the first Agent List |
 | `selectLayout <name>` | Show a Layout of the primary Display's Deck |
 | `nextLayout`, `previousLayout` | The step a swipe takes, on the primary Display |
-| `toggleDock <output>` | Show or hide the Dock on an output (`""` for the first Dock), kept as an Override. Prints `shown`, `hidden`, or why nothing happened (`no dock DP-9`, `HDMI-A-2 is not a dock`) |
+| `toggleDock <output>` | Show or hide the Dock on an output (`""` for the first Dock), kept as an Override. `<output>` is the Dock's `name` in `gjetr.toml` (a `desc:` name too) or the port it is on now. Prints `shown`, `hidden`, or why nothing happened (`no dock DP-9`, `HDMI-A-2 is not a dock`) |
 | `showDock <output>`, `hideDock <output>` | The same, one way |
 | `toggleExpand <node>` | Open or close a workspace (`w:<id>`) or tab (`t:<id>`) in the first Workspace List. Prints `expanded`, `collapsed`, `unknown node` or `no workspace list`. `state` → `workspaces.rows` lists the rows drawn |
 | `tapRow <node> <zone>` | Tap a row (`w:<id>`, `t:<id>`, `p:<id>`) of the first Workspace List in zone `row` or `chevron`, as a finger does. Prints what it did |

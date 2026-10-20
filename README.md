@@ -178,7 +178,7 @@ with your outputs filled in, and keeps any file it replaces as
 
 ```toml
 [[display]]
-name = "HDMI-A-2"          # your output, from `hyprctl monitors`
+name = "HDMI-A-2"          # your output, from `hyprctl monitors`, or "desc:<description>"
 deck = ["agents"]
 ```
 

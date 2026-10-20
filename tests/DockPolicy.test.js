@@ -85,6 +85,15 @@ test("dockTarget names a dock by output, or the first dock without one", () => {
   assert.deepEqual(plain(Dock.dockTarget(DISPLAYS, undefined)), { name: "DP-1", error: "" })
 })
 
+test("dockTarget finds a desc: Dock by its Config name or by the port it is on", () => {
+  const displays = [{ name: "HDMI-A-2", kind: "surface" }, { name: "desc:JRP JRP7006H 0", kind: "dock" }]
+  const outputs = { outputs: { "HDMI-A-2": "", "desc:JRP JRP7006H 0": "DP-2" }, conflicts: [] }
+  assert.deepEqual(plain(Dock.dockTarget(displays, "desc:JRP JRP7006H 0", outputs)), { name: "desc:JRP JRP7006H 0", error: "" })
+  assert.deepEqual(plain(Dock.dockTarget(displays, "DP-2", outputs)), { name: "desc:JRP JRP7006H 0", error: "" })
+  assert.deepEqual(plain(Dock.dockTarget(displays, "DP-2")), { name: "", error: "no dock DP-2" })
+  assert.deepEqual(plain(Dock.dockTarget(displays, "", outputs)), { name: "desc:JRP JRP7006H 0", error: "" })
+})
+
 test("dockTarget refuses a surface, an unknown output and a Config without docks", () => {
   assert.deepEqual(plain(Dock.dockTarget(DISPLAYS, "HDMI-A-2")), { name: "", error: "HDMI-A-2 is not a dock" })
   assert.deepEqual(plain(Dock.dockTarget(DISPLAYS, "DP-9")), { name: "", error: "no dock DP-9" })

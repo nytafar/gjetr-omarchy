@@ -6,6 +6,10 @@ const loadLib = require("./support/loadLib.cjs")
 
 const Layout = loadLib("lib/LayoutPolicy.js")
 
+function plain(value) {
+  return JSON.parse(JSON.stringify(value))
+}
+
 const screens = [
   { name: "DP-1", width: 1920, height: 1080 },
   { name: "HDMI-A-2", width: 1024, height: 600 }
@@ -35,6 +39,117 @@ test("displayScreens trims the name and ignores duplicates and junk", () => {
 
 test("displayScreens tolerates a missing screen list", () => {
   assert.deepEqual(Array.from(Layout.displayScreens(undefined, "HDMI-A-2")), [])
+})
+
+// Screens as Quickshell 0.3 lists them: a port name and the EDID model, no
+// make or serial.
+const PANEL = { name: "HDMI-A-2", model: "JRP7006H" }
+const DELL = { name: "DP-1", model: "DELL U2723QE" }
+const PHILIPS = { name: "HDMI-A-2", model: "PHL 278B1" }
+// `hyprctl -j monitors` as DetectPolicy.parseMonitors keeps it.
+const PANEL_MONITOR = { name: "HDMI-A-2", description: "JRP JRP7006H 0", make: "JRP", model: "JRP7006H", serial: "0" }
+const DELL_MONITOR = { name: "DP-1", description: "Dell Inc. DELL U2723QE 3HBZYN3", make: "Dell Inc.", model: "DELL U2723QE", serial: "3HBZYN3" }
+const PHILIPS_MONITOR = { name: "HDMI-A-2", description: "Philips Consumer Electronics Company PHL 278B1 UK82050001869",
+  make: "Philips Consumer Electronics Company", model: "PHL 278B1", serial: "UK82050001869" }
+
+function outputs(displays, screens, monitors) {
+  return plain(Layout.displayOutputs(displays.map((name) => ({ name })), screens, monitors))
+}
+
+test("descSelector reads Hyprland's desc: form, trimmed, and is empty for a port name", () => {
+  assert.equal(Layout.descSelector("desc:JRP JRP7006H 0"), "JRP JRP7006H 0")
+  assert.equal(Layout.descSelector("desc:  JRP JRP7006H 0 "), "JRP JRP7006H 0")
+  assert.equal(Layout.descSelector("HDMI-A-2"), "")
+  assert.equal(Layout.descSelector(undefined), "")
+  assert.equal(Layout.isDescName("desc:JRP"), true)
+  assert.equal(Layout.isDescName("HDMI-A-2"), false)
+})
+
+test("describesMonitor matches a prefix of the description or of make, model and serial, as Hyprland does", () => {
+  assert.equal(Layout.describesMonitor(PANEL_MONITOR, "JRP JRP7006H 0"), true)
+  assert.equal(Layout.describesMonitor(PANEL_MONITOR, "JRP JRP7006H"), true)
+  assert.equal(Layout.describesMonitor(PANEL_MONITOR, "JRP7006H"), false)
+  assert.equal(Layout.describesMonitor(PANEL_MONITOR, "JRP JRP7006H 01"), false)
+  assert.equal(Layout.describesMonitor(PANEL_MONITOR, ""), false)
+  // Hyprland drops commas from descriptions.
+  const comma = { name: "DP-3", description: "Acme, Inc. X1 7", make: "Acme, Inc.", model: "X1", serial: "7" }
+  assert.equal(Layout.describesMonitor(comma, "Acme Inc. X1 7"), true)
+  // An empty description still matches by make, model and serial.
+  assert.equal(Layout.describesMonitor({ name: "DP-4", description: "", make: "JRP", model: "JRP7006H", serial: "0" }, "JRP JRP7006H 0"), true)
+  assert.equal(Layout.describesMonitor(null, "JRP"), false)
+})
+
+test("a desc: Display resolves to the port its panel is plugged into", () => {
+  const read = outputs(["desc:JRP JRP7006H 0", "DP-1"], [DELL, PANEL], [DELL_MONITOR, PANEL_MONITOR])
+  assert.deepEqual(read.outputs, { "desc:JRP JRP7006H 0": "HDMI-A-2", "DP-1": "DP-1" })
+  assert.deepEqual(read.conflicts, [])
+  assert.equal(Layout.outputFor(read, "desc:JRP JRP7006H 0"), "HDMI-A-2")
+  assert.equal(Layout.outputFor(read, "DP-9"), "")
+  assert.equal(Layout.outputFor(null, "DP-1"), "")
+})
+
+test("a desc: Display is on no output while another monitor holds its port", () => {
+  const read = outputs(["desc:JRP JRP7006H 0", "DP-1"], [DELL, PHILIPS], [DELL_MONITOR, PHILIPS_MONITOR])
+  assert.deepEqual(read.outputs, { "desc:JRP JRP7006H 0": "", "DP-1": "DP-1" })
+  assert.deepEqual(read.conflicts, [])
+  assert.deepEqual(Array.from(Layout.displayScreens([DELL, PHILIPS], Layout.outputFor(read, "desc:JRP JRP7006H 0"))), [])
+})
+
+test("a desc: Display follows its panel to another port", () => {
+  const moved = Object.assign({}, PANEL_MONITOR, { name: "DP-2" })
+  const read = outputs(["desc:JRP JRP7006H 0"], [DELL, { name: "DP-2", model: "JRP7006H" }], [DELL_MONITOR, moved])
+  assert.deepEqual(read.outputs, { "desc:JRP JRP7006H 0": "DP-2" })
+})
+
+test("a desc: Display waits for the monitors to be read and for a screen on the port", () => {
+  assert.deepEqual(outputs(["desc:JRP JRP7006H 0", "HDMI-A-2"], [PANEL], null).outputs,
+    { "desc:JRP JRP7006H 0": "", "HDMI-A-2": "HDMI-A-2" })
+  // hyprctl still lists the panel, but its screen is gone.
+  assert.deepEqual(outputs(["desc:JRP JRP7006H 0"], [DELL], [DELL_MONITOR, PANEL_MONITOR]).outputs, { "desc:JRP JRP7006H 0": "" })
+  // A disabled monitor never holds a Display.
+  assert.deepEqual(outputs(["desc:JRP JRP7006H 0"], [PANEL], [Object.assign({ disabled: true }, PANEL_MONITOR)]).outputs,
+    { "desc:JRP JRP7006H 0": "" })
+})
+
+test("a stale monitor read does not put a desc: Display on the monitor that replaced its panel", () => {
+  // The panel was swapped for the Philips on HDMI-A-2 and hyprctl has not been
+  // read again yet: the screen's model gives it away.
+  assert.deepEqual(outputs(["desc:JRP JRP7006H 0"], [DELL, PHILIPS], [DELL_MONITOR, PANEL_MONITOR]).outputs,
+    { "desc:JRP JRP7006H 0": "" })
+  // A screen without a model is taken at hyprctl's word.
+  assert.deepEqual(outputs(["desc:JRP JRP7006H 0"], [{ name: "HDMI-A-2" }], [PANEL_MONITOR]).outputs,
+    { "desc:JRP JRP7006H 0": "HDMI-A-2" })
+})
+
+test("plain output names resolve to themselves while their screen is connected", () => {
+  assert.deepEqual(outputs(["HDMI-A-2", "DP-1", "DP-9"], [DELL, PHILIPS], [DELL_MONITOR, PHILIPS_MONITOR]).outputs,
+    { "HDMI-A-2": "HDMI-A-2", "DP-1": "DP-1", "DP-9": "" })
+  assert.deepEqual(outputs(["DP-1"], [DELL], null).outputs, { "DP-1": "DP-1" })
+  assert.deepEqual(outputs([""], [DELL], null).outputs, { "": "" })
+})
+
+test("an output holds one Display: the first in Config order keeps it", () => {
+  const read = outputs(["DP-1", "desc:Dell Inc. DELL U2723QE"], [DELL, PHILIPS], [DELL_MONITOR, PHILIPS_MONITOR])
+  assert.deepEqual(read.outputs, { "DP-1": "DP-1", "desc:Dell Inc. DELL U2723QE": "" })
+  assert.deepEqual(read.conflicts, [{ name: "desc:Dell Inc. DELL U2723QE", output: "DP-1", holder: "DP-1" }])
+  const reversed = outputs(["desc:Dell Inc. DELL U2723QE", "DP-1"], [DELL, PHILIPS], [DELL_MONITOR, PHILIPS_MONITOR])
+  assert.deepEqual(reversed.outputs, { "desc:Dell Inc. DELL U2723QE": "DP-1", "DP-1": "" })
+  assert.deepEqual(reversed.conflicts, [{ name: "DP-1", output: "DP-1", holder: "desc:Dell Inc. DELL U2723QE" }])
+  assert.equal(Layout.conflictFor(reversed, "DP-1"), "desc:Dell Inc. DELL U2723QE")
+  assert.equal(Layout.conflictFor(reversed, "desc:Dell Inc. DELL U2723QE"), "")
+})
+
+test("a desc: prefix that matches two monitors takes the first free one", () => {
+  const twin = Object.assign({}, PANEL_MONITOR, { name: "DP-2", serial: "1", description: "JRP JRP7006H 1" })
+  const screens = [{ name: "DP-2", model: "JRP7006H" }, PANEL]
+  const read = outputs(["desc:JRP JRP7006H 0", "desc:JRP JRP7006H"], screens, [twin, PANEL_MONITOR])
+  assert.deepEqual(read.outputs, { "desc:JRP JRP7006H 0": "HDMI-A-2", "desc:JRP JRP7006H": "DP-2" })
+  assert.deepEqual(read.conflicts, [])
+})
+
+test("displayOutputs tolerates junk", () => {
+  assert.deepEqual(plain(Layout.displayOutputs(null, null, null)), { outputs: {}, conflicts: [] })
+  assert.deepEqual(plain(Layout.displayOutputs([null, { name: 3 }], [null, {}], [null, { name: 5 }])), { outputs: {}, conflicts: [] })
 })
 
 test("barInset reserves the bar edge only", () => {

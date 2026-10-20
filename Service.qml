@@ -74,6 +74,16 @@ Item {
   // Displays: one DisplayDeck per [[display]], keyed "<kind>:<output>" (an
   // output holds one Display). `decks` lists them in Config order.
   readonly property var displayEntries: config.displays.map(function(entry) { return entry.kind + ":" + entry.name })
+  // The output each Display is on now (LayoutPolicy.displayOutputs): a port
+  // name while its screen is connected, a desc: name on the monitor it
+  // describes in the latest `hyprctl -j monitors` (re-read after a hotplug).
+  // Rotation, touch and IPC use these ports; Overrides keep the Config name.
+  readonly property var displayOutputs: LayoutPolicy.displayOutputs(config.displays, Quickshell.screens,
+    detectDriver.state.monitors)
+  readonly property string outputConflictsText: displayOutputs.conflicts.map(function(conflict) {
+    return conflict.name + " wants " + conflict.output + ", held by " + conflict.holder
+  }).join("; ")
+  onOutputConflictsTextChanged: if (outputConflictsText !== "") log("an output holds one Display: " + outputConflictsText)
   readonly property var decks: {
     var instances = deckVariants.instances
     var out = []
@@ -299,8 +309,9 @@ Item {
     return out
   }
 
-  function deckNamed(output) {
-    for (var i = 0; i < decks.length; i++) if (decks[i].name === output) return decks[i]
+  // The Deck of a Display, by its Config name.
+  function deckNamed(name) {
+    for (var i = 0; i < decks.length; i++) if (decks[i].name === name) return decks[i]
     return null
   }
 
@@ -323,7 +334,7 @@ Item {
   // per Display. `output` names the Dock; "" is the first Dock.
   // -> "shown", "hidden", or why nothing happened.
   function dockAction(action, output) {
-    var target = DockPolicy.dockTarget(config.displays, output)
+    var target = DockPolicy.dockTarget(config.displays, output, displayOutputs)
     if (target.error !== "") return target.error
     var deck = deckNamed(target.name)
     if (!deck) return "no dock " + target.name

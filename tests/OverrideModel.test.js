@@ -116,6 +116,15 @@ test("setDisplayLayout validates and clears itself at the Deck's first Layout", 
   assert.deepEqual(plain(Override.clear(next)), { version: 1, modules: {}, displays: {} })
 })
 
+test("a desc: Display keeps its Overrides under its Config name, whatever port it is on", () => {
+  const next = Override.setDisplayVisible(Override.setDisplayLayout(Override.empty(), "desc:JRP JRP7006H 0", "wide", "agents"),
+    "desc:JRP JRP7006H 0", false, true)
+  assert.deepEqual(plain(next.displays), { "desc:JRP JRP7006H 0": { layout: "wide", visible: false } })
+  const read = Override.parse(Override.serialize(next))
+  assert.equal(Override.displayLayout(read.overrides, "desc:JRP JRP7006H 0", "agents"), "wide")
+  assert.deepEqual(plain(Override.parse('{"version":1,"modules":{},"displays":{"desc:":{"layout":"x"},"desc:a,b":{"layout":"x"}}}').overrides.displays), {})
+})
+
 test("a state file from before Deck Overrides still reads", () => {
   const read = Override.parse('{"version":1,"modules":{"agents#0":{"sort":"cache"}}}')
   assert.equal(read.error, "")

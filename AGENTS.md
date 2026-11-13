@@ -2,7 +2,7 @@
 
 An omarchy-shell (Quickshell 0.3.1) plugin: a herdr dashboard for a secondary touchscreen.
 
-- Project docs live in the vault at `~/hvelv/repos/gjetr/`: `CONTEXT.md` for vocabulary (use its terms in code and docs), `PRD.md` is the spec, `adr/` records hard decisions, `ARCHITECTURE.md` the boundaries, `findings/` the per-ticket notes.
+- Project docs live in the vault at `~/hvelv/repos/gjetr/`: `GLOSSARY.md` for vocabulary (use its terms in code and docs), `PRD.md` is the spec, `adr/` records hard decisions, `ARCHITECTURE.md` the boundaries, `findings/` the per-ticket notes.
 - Work is tracked as GitHub issues in `nytafar/gjetr`. The vault's `tickets/README.md` is the archived T01–T10 work order.
 - Logic goes in `lib/*.js`: pure, no Qt imports, `.pragma library` when stateless, tested with `node --test tests/`. `*Policy.js` decides, `*Model.js` transforms.
 - QML components render only; state is owned by `Service.qml`.
@@ -27,4 +27,4 @@ The five canonical triage roles, each label string equal to its name. See `docs/
 
 ### Domain docs
 
-Single-context, with the docs root in the vault at `~/hvelv/repos/gjetr/`: `CONTEXT.md` plus `adr/`. See `docs/agents/domain.md`.
+Single-context, with the docs root in the vault at `~/hvelv/repos/gjetr/`: `GLOSSARY.md` plus `adr/`. See `docs/agents/domain.md`.

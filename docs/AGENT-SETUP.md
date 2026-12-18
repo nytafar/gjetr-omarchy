@@ -21,7 +21,7 @@ omarchy-shell nytafar.gjetr state | jq '.config.dir, .config.source'
 ```
 
 No answer: install it with
-`omarchy plugin add https://github.com/nytafar/gjetr.git --enable` and try
+`omarchy plugin add https://github.com/nytafar/gjetr-omarchy.git --enable` and try
 again.
 
 ## 2. Look at the machine

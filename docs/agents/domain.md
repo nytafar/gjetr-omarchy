@@ -4,7 +4,7 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Docs root
 
-Domain docs live outside the repo, in the vault, at **`~/hvelv/repos/gjetr/`**. Every path below is relative to that docs root, not the repo root. Never create `CONTEXT.md`, `adr/` or other reference docs inside the repo.
+Domain docs live outside the repo, in the vault, at **`~/hvelv/repos/gjetr-omarchy/`**. Every path below is relative to that docs root, not the repo root. Never create `CONTEXT.md`, `adr/` or other reference docs inside the repo.
 
 ## Before exploring, read these
 
@@ -19,7 +19,7 @@ If any of these files don't exist, **proceed silently**. Don't flag their absenc
 Single-context repo (most repos):
 
 ```
-~/hvelv/repos/gjetr/
+~/hvelv/repos/gjetr-omarchy/
 ├── gjetr.md                 ← vault folder note (the only file with frontmatter)
 ├── CONTEXT.md
 ├── adr/

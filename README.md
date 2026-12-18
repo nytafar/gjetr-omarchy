@@ -141,7 +141,7 @@ Module, `omarchy-agent-usage-update`, all of which Omarchy already ships.
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/nytafar/gjetr.git --enable
+omarchy plugin add https://github.com/nytafar/gjetr-omarchy.git --enable
 ```
 
 Without a Config, gjetr works out what to show. A touchscreen bound to an
